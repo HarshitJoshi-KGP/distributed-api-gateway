@@ -1,0 +1,54 @@
+# Rate-limit policies (hot-reloadable)
+# key_type: api_key | user_id | ip | route
+
+defaults:
+  algorithm: token_bucket
+  limit: 100
+  window_seconds: 60
+  refill_rate: 10.0
+  capacity: 100
+  cost: 1
+  fail_mode: fail_open   # fail_open | fail_closed | local_memory
+
+tiers:
+  free:
+    algorithm: token_bucket
+    limit: 20
+    capacity: 20
+    refill_rate: 0.33
+  pro:
+    algorithm: sliding_window
+    limit: 200
+    window_seconds: 60
+  admin:
+    algorithm: token_bucket
+    limit: 1000
+    capacity: 1000
+    refill_rate: 100
+
+routes:
+  "/api/public":
+    algorithm: token_bucket
+    limit: 30
+    capacity: 30
+    refill_rate: 5
+  "/api/protected":
+    algorithm: sliding_window
+    limit: 60
+    window_seconds: 60
+  "/proxy/":
+    algorithm: token_bucket
+    limit: 50
+    capacity: 50
+    refill_rate: 10
+  "/auth/token":
+    # rate-limit failed auth attempts by IP (applied in middleware for 401s)
+    algorithm: fixed_window
+    limit: 10
+    window_seconds: 60
+
+# API keys (demo) – hashed in production
+api_keys:
+  demo-key-free: { tier: free, name: "Demo Free" }
+  demo-key-pro:  { tier: pro,  name: "Demo Pro" }
+  demo-key-admin: { tier: admin, name: "Demo Admin" }

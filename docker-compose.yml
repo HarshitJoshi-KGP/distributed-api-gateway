@@ -1,0 +1,127 @@
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+      POSTGRES_DB: gateway
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  upstream:
+    image: python:3.11-slim
+    command: >
+      python -c "
+      from http.server import BaseHTTPRequestHandler, HTTPServer
+      class H(BaseHTTPRequestHandler):
+          def do_GET(self):
+              self.send_response(200)
+              self.send_header('Content-Type', 'application/json')
+              self.end_headers()
+              self.wfile.write(b'{\"status\":\"ok\",\"service\":\"upstream\"}')
+          def do_POST(self):
+              self.do_GET()
+          def log_message(self, *a):
+              pass
+      HTTPServer(('', 9000), H).serve_forever()
+      "
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  gateway1:
+    build: .
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://gateway:gateway@postgres:5432/gateway
+      SECRET_KEY: super-secret-key-for-demo-change-in-prod
+      UPSTREAMS: '{"upstream":"http://upstream:9000","httpbin":"https://httpbin.org"}'
+      TRUSTED_PROXIES: "172.16.0.0/12,10.0.0.0/8"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      upstream:
+        condition: service_started
+    expose:
+      - "8000"
+
+  gateway2:
+    build: .
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://gateway:gateway@postgres:5432/gateway
+      SECRET_KEY: super-secret-key-for-demo-change-in-prod
+      UPSTREAMS: '{"upstream":"http://upstream:9000","httpbin":"https://httpbin.org"}'
+      TRUSTED_PROXIES: "172.16.0.0/12,10.0.0.0/8"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      upstream:
+        condition: service_started
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - gateway1
+      - gateway2
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - gateway1
+      - gateway2
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/dashboard.json:/var/lib/grafana/dashboards/gateway.json:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  redis_data:
+  postgres_data:

@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway1:8000", "gateway2:8000"]
+    metrics_path: /metrics
