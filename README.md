@@ -1,5 +1,7 @@
 # Distributed Rate Limiter + API Gateway
 
+![CI](https://github.com/HarshitJoshi-KGP/distributed-api-gateway/actions/workflows/ci.yml/badge.svg)
+
 A FastAPI API gateway that authenticates requests (JWT or API key), enforces **per-user and per-IP rate limits** with five algorithms implemented as **atomic Redis Lua scripts**, reverse-proxies to upstream services, logs every request (including 429s) to PostgreSQL, and exposes Prometheus metrics. Rate limits are consistent across multiple gateway instances because all state lives in Redis and every decision runs inside a single Lua call that uses Redis `TIME`.
 
 ## Request pipeline
