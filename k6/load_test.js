@@ -1,8 +1,9 @@
 /**
  * k6 load test
  *
- * Important: each VU gets its own token so we measure the allowed path,
- * not only 429s. Adjust capacity in .env if you want higher throughput.
+ * All virtual users share one demo token and one source IP, so the per-user and per-IP
+ * limits apply to the whole test. Most requests are therefore answered with 429; the
+ * test reports allowed (200) and rate-limited (429) requests and their latencies separately.
  *
  *   k6 run k6/load_test.js
  *   k6 run -e BASE_URL=http://localhost:8000 k6/load_test.js
@@ -10,12 +11,17 @@
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { Rate, Trend } from 'k6/metrics';
+import { Counter, Rate, Trend } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
 
 const errorRate = new Rate('errors');
 const latency = new Trend('latency_ms', true);
+const limited = new Rate('rate_limited');            // share of requests answered with 429
+const allowedLatency = new Trend('allowed_latency_ms', true);  // latency of 200 responses only
+const rejectedLatency = new Trend('rejected_latency_ms', true); // latency of 429 responses only
+const allowedCount = new Counter('allowed_requests');
+const limitedCount = new Counter('limited_requests');
 
 export const options = {
   stages: [
@@ -66,18 +72,13 @@ export default function (data) {
   });
   errorRate.add(!ok);
   latency.add(res.timings.duration);
+  limited.add(res.status === 429);
+  if (res.status === 200) {
+    allowedCount.add(1);
+    allowedLatency.add(res.timings.duration);
+  } else if (res.status === 429) {
+    limitedCount.add(1);
+    rejectedLatency.add(res.timings.duration);
+  }
   sleep(0.05 + Math.random() * 0.1);
-}
-
-export function handleSummary(data) {
-  const p95 = data.metrics.http_req_duration?.values?.['p(95)'] ?? 0;
-  const rps = data.metrics.http_reqs?.values?.rate ?? 0;
-  console.log(`\nThroughput: ${rps.toFixed(1)} req/s | p95: ${p95.toFixed(1)} ms\n`);
-  return {
-    stdout: JSON.stringify({
-      throughput_rps: rps,
-      p95_ms: p95,
-      error_rate: data.metrics.errors?.values?.rate,
-    }, null, 2),
-  };
 }

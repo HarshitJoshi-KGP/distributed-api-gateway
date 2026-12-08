@@ -30,21 +30,9 @@ services:
 
   upstream:
     image: python:3.11-slim
-    command: >
-      python -c "
-      from http.server import BaseHTTPRequestHandler, HTTPServer
-      class H(BaseHTTPRequestHandler):
-          def do_GET(self):
-              self.send_response(200)
-              self.send_header('Content-Type', 'application/json')
-              self.end_headers()
-              self.wfile.write(b'{\"status\":\"ok\",\"service\":\"upstream\"}')
-          def do_POST(self):
-              self.do_GET()
-          def log_message(self, *a):
-              pass
-      HTTPServer(('', 9000), H).serve_forever()
-      "
+    command: ["python", "/app/upstream.py"]
+    volumes:
+      - ./docker/upstream.py:/app/upstream.py:ro
     expose:
       - "9000"
     healthcheck:
@@ -67,7 +55,7 @@ services:
       postgres:
         condition: service_healthy
       upstream:
-        condition: service_started
+        condition: service_healthy
     expose:
       - "8000"
 
@@ -85,7 +73,7 @@ services:
       postgres:
         condition: service_healthy
       upstream:
-        condition: service_started
+        condition: service_healthy
     expose:
       - "8000"
 

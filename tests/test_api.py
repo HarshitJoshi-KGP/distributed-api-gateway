@@ -171,3 +171,34 @@ def test_client_ip_cidr_trust_and_spoof_resistance(monkeypatch):
     assert _resolve_client_ip(_req("10.1.2.3", "203.0.113.9, 172.20.0.5")) == "203.0.113.9"
     # no header: fall back to the peer
     assert _resolve_client_ip(_req("10.1.2.3")) == "10.1.2.3"
+
+
+def test_dead_upstream_fails_fast(client, monkeypatch):
+    """A dead upstream must return 502/503 quickly, not hold the request for the 30 s read timeout."""
+    import time
+
+    import redis as redis_sync
+
+    from app import proxy
+
+    r_sync = redis_sync.Redis.from_url(get_settings().redis_url)
+    for prefix in ("tb:", "sw:", "fw:", "swc:", "lb:"):  # earlier tests may have spent the /proxy/ bucket
+        for key in r_sync.scan_iter(f"{prefix}*"):
+            r_sync.delete(key)
+    monkeypatch.setattr(get_settings(), "upstreams", '{"dead":"http://127.0.0.1:1"}')
+    proxy.refresh_upstreams()
+    proxy._health.clear()
+    start = time.monotonic()
+    r = client.get("/proxy/dead/x")
+    assert r.status_code in (502, 503)
+    assert time.monotonic() - start < 6
+    monkeypatch.undo()
+    proxy.refresh_upstreams()
+    proxy._health.clear()
+
+
+def test_compose_upstream_script_is_valid_python():
+    import pathlib
+
+    src = pathlib.Path("docker/upstream.py").read_text()
+    compile(src, "docker/upstream.py", "exec")

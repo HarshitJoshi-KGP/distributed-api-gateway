@@ -30,7 +30,10 @@ _HEALTH_INTERVAL = 10.0
 async def get_http_client() -> httpx.AsyncClient:
     global _client
     if _client is None:
-        _client = httpx.AsyncClient(timeout=30.0, follow_redirects=False)
+        # short connect timeout so a dead upstream fails fast instead of holding the request for 30 s
+        _client = httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0, connect=3.0), follow_redirects=False
+        )
     return _client
 
 
@@ -101,7 +104,9 @@ async def pick_upstream(name: str) -> str:
         if ok:
             healthy.append(u)
 
-    pool = healthy or urls  # fall back to all if none healthy
+    if not healthy:
+        raise HTTPException(status_code=503, detail=f"No healthy instance for upstream: {name}")
+    pool = healthy
     # Round-robin within the pool
     cycle = _rr_cycles.get(name)
     if cycle is None:

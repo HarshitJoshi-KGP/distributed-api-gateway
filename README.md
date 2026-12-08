@@ -104,21 +104,37 @@ Boundary-burst accuracy (limit 50 per 2 s; 50 requests sent just before and 50 j
 
 Fixed windows admit up to 2x the limit across a boundary; the sliding variants and buckets do not. Redis memory per tracked client (20 requests each): about 100 B for fixed window and sliding-window counter, about 150 B for the buckets, and about 1 KB for the sliding-window log (it stores one entry per request).
 
-> Latency and throughput depend on your machine. Run the script and paste the section 2 table from `bench/results.md` here.
+Decision latency and throughput (one Redis, one Python process, Windows laptop with Docker Desktop):
 
-### End-to-end load test (k6, through nginx and two gateways)
+| Algorithm | p50 ms | p95 ms | p99 ms | Sequential ops/s | 50 concurrent workers ops/s |
+|---|---|---|---|---|---|
+| fixed_window | 0.29 | 0.36 | 0.41 | 3,338 | 9,316 |
+| sliding_window | 0.32 | 0.53 | 0.67 | 2,941 | 8,573 |
+| sliding_window_counter | 0.30 | 0.38 | 0.53 | 3,193 | 10,359 |
+| token_bucket | 0.30 | 0.38 | 0.46 | 3,190 | 9,688 |
+| leaky_bucket | 0.36 | 0.49 | 0.61 | 2,716 | 10,077 |
+
+Every decision is a single Redis round trip, so the cost is dominated by that call: p99 stays under 0.7 ms for all five algorithms, and the sliding-window log is the slowest and largest because it stores one entry per request. The full output is in [`bench/results.md`](bench/results.md).
+
+### End-to-end load test (k6 through nginx and two gateway instances)
 
 ```bash
 docker compose up -d --build
 k6 run -e BASE_URL=http://localhost:8080 k6/load_test.js
 ```
 
-| Scenario | Requests/s | p95 latency | 429 rate |
-|---|---|---|---|
-| 1 gateway instance | - | - | - |
-| 2 gateway instances | - | - | - |
+The test ramps from 0 to 50 virtual users over 55 seconds, each looping over `/api/public`, `/api/protected` and a proxied call to the local upstream with 50 to 150 ms of think time. All users share one demo token and one source IP, so the per-user and per-IP limits apply to the whole test and most requests are rate limited by design. Run from the `grafana/k6` container on the same Windows laptop as the stack (Docker Desktop, nginx, two gateways, Redis, Postgres, upstream).
 
-> Fill this table from your k6 summary output, then delete this note. CI does not run k6.
+| Metric | Result |
+|---|---|
+| Requests completed | 12,415 in 55 s (about 225 requests/s average) |
+| Errors (anything other than 200 or 429) | 0 (0.00%) |
+| Allowed (200) | 943 requests (7.6%), p50 5.2 ms, p95 15.2 ms |
+| Rate limited (429) | 11,471 requests (92.4%), p50 2.8 ms, p95 4.9 ms |
+| Latency, all requests | p50 2.9 ms, p95 5.7 ms, max 210 ms |
+| Thresholds | p95 under 300 ms: passed; error rate under 15%: passed |
+
+The load is not a saturation test: virtual users sleep between requests, so throughput is set by the test profile, not by the gateway's capacity. The point is that limits are enforced consistently across two gateway instances with no errors, and that a rejected request is cheaper than an allowed one (about 2.8 ms versus 5.2 ms median) because it never reaches the upstream. The raw summary is in [`docs/k6_summary.txt`](docs/k6_summary.txt).
 
 ## Project layout
 
