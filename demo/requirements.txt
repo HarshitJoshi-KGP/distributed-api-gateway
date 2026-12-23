@@ -1,0 +1,8 @@
+# Only what the Streamlit demo needs. The gateway itself uses ../requirements.txt.
+streamlit>=1.50
+altair>=5.0
+pandas>=2.0
+redis>=5.2
+fakeredis[lua]>=2.26
+pydantic>=2.10
+pydantic-settings>=2.7

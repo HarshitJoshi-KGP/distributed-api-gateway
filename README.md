@@ -33,6 +33,23 @@ client -> nginx -> gateway (x2 instances)
 | Observability | `/metrics` (Prometheus), `/health`, `/ready`, Grafana dashboard in `grafana/` |
 | Packaging | Docker Compose (nginx, 2 gateways, Redis, Postgres, local upstream, Prometheus, Grafana), GitHub Actions (ruff + tests with real Redis and Postgres) |
 
+## Try the rate limiter in a browser
+
+```bash
+pip install -r demo/requirements.txt
+streamlit run demo/streamlit_app.py
+```
+
+The rate limiter lab sends the same traffic to all five algorithms and shows who lets too much through.
+It also fires requests at several gateway instances at once, to compare the Lua script with a plain
+read-then-write. It runs this repo's own limiter class and Lua scripts on an in-memory Redis
+([fakeredis](https://github.com/cunla/fakeredis-py)), so there is nothing else to install. It covers rate
+limiting only, not the proxy, login or logging.
+
+To host it on Streamlit Community Cloud, set the main file to `demo/streamlit_app.py`. No secrets needed.
+
+![Rate limiter lab](docs/dashboard.png)
+
 ## Quick start
 
 ```bash
@@ -147,6 +164,7 @@ bench/      algorithm_benchmark.py
 k6/         load_test.js
 grafana/    dashboard.json + provisioning
 docker/     nginx.conf, prometheus.yml
+demo/       Streamlit rate limiter lab
 tests/      unit, concurrency, multi-instance, failure, API tests
 ```
 
