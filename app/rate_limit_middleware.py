@@ -35,7 +35,6 @@ EXEMPT_PATHS = {
     "/docs",
     "/openapi.json",
     "/redoc",
-    "/auth/token",
 }
 
 
@@ -110,6 +109,7 @@ def _extract_user(request: Request) -> Optional[User]:
             username=payload.get("sub", ""),
             user_id=payload.get("user_id", ""),
             role=payload.get("role", "user"),
+            tier=payload.get("tier", "free"),
         )
         request.state.user = user  # cache for downstream dependencies
         return user

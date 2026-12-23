@@ -202,3 +202,21 @@ def test_compose_upstream_script_is_valid_python():
 
     src = pathlib.Path("docker/upstream.py").read_text()
     compile(src, "docker/upstream.py", "exec")
+
+
+@pytest.mark.parametrize("username,password,tier", [("alice", "alicepass", "free"), ("demo", "demopass", "pro")])
+def test_login_keeps_the_users_tier(client, username, password, tier):
+    """Regression: the middleware dropped the tier, so every JWT user got the free limits."""
+    token = client.post("/auth/token", json={"username": username, "password": password}).json()["access_token"]
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.json()["tier"] == tier
+
+
+def test_api_key_is_not_stored_in_the_user_id(client):
+    me = client.get("/auth/me", headers={"X-API-Key": "demo-key-pro"}).json()
+    assert me["tier"] == "pro" and "demo-key-pro" not in me["user_id"]
+
+
+def test_password_guessing_is_limited(client):
+    codes = [client.post("/auth/token", json={"username": "demo", "password": "wrong"}).status_code for _ in range(25)]
+    assert 429 in codes

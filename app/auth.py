@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -88,12 +89,13 @@ def user_from_api_key(api_key: str) -> Optional[User]:
     info = store.api_key_info(api_key)
     if not info:
         return None
+    # The id goes into Redis keys and the request log, so it must not contain the key itself.
     tier = info.get("tier", "free")
     name = info.get("name", api_key)
     role = "admin" if tier == "admin" else "user"
     return User(
         username=name,
-        user_id=f"apikey:{api_key}",
+        user_id="apikey:" + hashlib.sha256(api_key.encode()).hexdigest()[:12],
         role=role,
         tier=tier,
         auth_method="api_key",

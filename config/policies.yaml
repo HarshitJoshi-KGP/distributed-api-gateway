@@ -42,7 +42,7 @@ routes:
     capacity: 50
     refill_rate: 10
   "/auth/token":
-    # rate-limit failed auth attempts by IP (applied in middleware for 401s)
+    # slows password guessing: every login attempt counts, per IP
     algorithm: fixed_window
     limit: 10
     window_seconds: 60
